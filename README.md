@@ -327,7 +327,7 @@ mvn spotless:apply
 
 ### CI и автоматизация
 
-В репозитории настроен GitHub Actions (`.github/workflows/ci.yml`):
+В репозитории настроен GitHub Actions (`.github/workflows/ci-cd.yml`):
 
 1. checkout;
 2. JDK 17;

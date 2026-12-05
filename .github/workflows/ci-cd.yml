@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -9,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -22,4 +22,10 @@ jobs:
         run: mvn -B spotless:check
 
       - name: Build and test
-        run: mvn -B clean test
+        run: mvn -B clean package
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: link-limiter-jar
+          path: target/*.jar
