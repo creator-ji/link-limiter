@@ -191,7 +191,7 @@ jobs:
 
       - name: Install Ansible
         run: |
-          pip install --break-system-packages ansible community.docker
+          pip install --break-system-packages ansible
           ansible-galaxy collection install -r ansible/requirements.yml
 
       - name: Run Ansible playbook
