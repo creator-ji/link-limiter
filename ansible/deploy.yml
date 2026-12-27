@@ -1,0 +1,17 @@
+- name: Deploy link-limiter container
+  hosts: all
+  become: true
+  tasks:
+    - name: Pull image from GHCR
+      community.docker.docker_image:
+        name: ghcr.io/creator-ji/link-limiter:latest
+        source: pull
+
+    - name: Run link-limiter container
+      community.docker.docker_container:
+        name: link-limiter
+        image: ghcr.io/creator-ji/link-limiter:latest
+        state: started
+        interactive: true
+        tty: true
+        restart_policy: unless-stopped
