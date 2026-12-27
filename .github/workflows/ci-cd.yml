@@ -116,7 +116,7 @@ jobs:
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          image-ref: ghcr.io/${{ github.repository }}:latest
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
