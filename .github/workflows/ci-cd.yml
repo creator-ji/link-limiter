@@ -65,10 +65,19 @@ jobs:
       - name: Check formatting
         run: mvn -B spotless:check
 
-      - name: Build and test
+      - name: Build, unit and E2E tests
         run: mvn -B clean verify
 
-      - name: Upload artifact
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+
+      - name: Upload JAR artifact
         uses: actions/upload-artifact@v6.0.0
         with:
           name: link-limiter-jar
@@ -121,3 +130,41 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           format: table
+
+  e2e-docker:
+    needs: publish-docker
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5.0.0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5.0.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.0.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull published image
+        run: docker pull ghcr.io/${{ github.repository }}:latest
+
+      - name: Compile tests
+        run: mvn -B test-compile
+
+      - name: Run Docker E2E
+        run: mvn -B failsafe:integration-test failsafe:verify -Dit.test=LinkLimiterE2EIT -Ddocker.image=ghcr.io/${{ github.repository }}:latest
+
+      - name: Upload Docker E2E reports
+        if: always()
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: docker-e2e-reports
+          path: target/failsafe-reports/

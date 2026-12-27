@@ -9,6 +9,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,10 +20,24 @@ class LinkLimiterE2EIT {
 
   @Test
   void fullUserScenario_createGoAndExhaustLimit() throws Exception {
-    Path jar = Path.of("target", "link-limiter-1.0-SNAPSHOT.jar");
-    assertTrue(jar.toFile().exists(), "JAR not built: " + jar.toAbsolutePath());
+    String dockerImage = System.getProperty("docker.image");
 
-    ProcessBuilder pb = new ProcessBuilder("java", "-jar", jar.toString());
+    List<String> command = new ArrayList<>();
+    if (dockerImage != null && !dockerImage.isBlank()) {
+      command.add("docker");
+      command.add("run");
+      command.add("--rm");
+      command.add("-i");
+      command.add(dockerImage);
+    } else {
+      Path jar = Path.of("target", "link-limiter-1.0-SNAPSHOT.jar");
+      assertTrue(jar.toFile().exists(), "JAR not built: " + jar.toAbsolutePath());
+      command.add("java");
+      command.add("-jar");
+      command.add(jar.toString());
+    }
+
+    ProcessBuilder pb = new ProcessBuilder(command);
     pb.redirectErrorStream(true);
     Process process = pb.start();
 
@@ -32,34 +48,39 @@ class LinkLimiterE2EIT {
             new BufferedReader(
                 new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
 
-      String menu = readUntil(out, "Выберите действие", 15_000);
+      // Ждём главное меню
+      String menu = readUntil(out, "Выберите действие", 30_000);
       assertTrue(menu.contains("Link Limiter"), "Главное меню не появилось:\n" + menu);
 
+      // 1. Создать короткую ссылку
       in.write("1\n");
       in.flush();
-      String askUuid = readUntil(out, "UUID", 10_000);
+      String askUuid = readUntil(out, "uuid", 15_000);
       assertTrue(askUuid.toLowerCase().contains("uuid"), "Не запрошен UUID:\n" + askUuid);
 
+      // Пустой UUID = новый пользователь
       in.write("\n");
       in.flush();
-      String askUrl = readUntil(out, "url", 10_000);
+      String askUrl = readUntil(out, "url", 15_000);
       assertTrue(askUrl.toLowerCase().contains("url"), "Не запрошен URL:\n" + askUrl);
 
       in.write("https://example.com/e2e\n");
       in.flush();
-      String askLimit = readUntil(out, "лимит", 10_000);
+      String askLimit = readUntil(out, "лимит", 15_000);
       assertTrue(askLimit.toLowerCase().contains("лимит"), "Не запрошен лимит:\n" + askLimit);
 
-      in.write("1\n");
+      in.write("1\n"); // лимит переходов = 1
       in.flush();
 
+      // После ввода лимита приложение печатает короткую ссылку и/или UUID
       String created = readUntil(out, "Выберите действие", 15_000);
       String code = extractCode(created);
       assertNotNull(code, "Не удалось извлечь короткий код из вывода:\n" + created);
 
+      // 2. Первый переход (разрешён)
       in.write("2\n");
       in.flush();
-      String askCode = readUntil(out, "код", 10_000);
+      String askCode = readUntil(out, "код", 15_000);
       assertTrue(
           askCode.toLowerCase().contains("код") || askCode.toLowerCase().contains("clck.ru"),
           "Не запрошен код для перехода:\n" + askCode);
@@ -73,9 +94,10 @@ class LinkLimiterE2EIT {
               || afterFirst.toLowerCase().contains("успешн"),
           "Ожидался успешный первый переход, получено:\n" + afterFirst);
 
+      // 3. Второй переход должен быть отклонён (лимит = 1)
       in.write("2\n");
       in.flush();
-      String askCode2 = readUntil(out, "код", 10_000);
+      String askCode2 = readUntil(out, "код", 15_000);
       assertTrue(
           askCode2.toLowerCase().contains("код") || askCode2.toLowerCase().contains("clck.ru"),
           "Не запрошен код для второго перехода:\n" + askCode2);
@@ -93,10 +115,11 @@ class LinkLimiterE2EIT {
               || lower.contains("запрещ"),
           "Ожидался отказ по лимиту, получено:\n" + afterSecond);
 
+      // 4. Выход
       in.write("0\n");
       in.flush();
     } finally {
-      if (!process.waitFor(5, TimeUnit.SECONDS)) {
+      if (!process.waitFor(10, TimeUnit.SECONDS)) {
         process.destroyForcibly();
       }
     }
@@ -135,12 +158,13 @@ class LinkLimiterE2EIT {
    * Короткая ссылка: ...
    */
   private String extractCode(String output) {
-
+    // 1. Поиск clck.ru/<code>
     Matcher m = Pattern.compile("clck\\.ru/([A-Za-z0-9]+)").matcher(output);
     if (m.find()) {
       return m.group(1);
     }
 
+    // 2. Поиск "Код: <code>"
     for (String line : output.split("\n")) {
       String t = line.trim();
       if (t.startsWith("Код:") || t.toLowerCase().startsWith("code:")) {
@@ -151,6 +175,7 @@ class LinkLimiterE2EIT {
       }
     }
 
+    // 3. Поиск "Короткая ссылка: <url>"
     for (String line : output.split("\n")) {
       String t = line.trim();
       if (t.toLowerCase().contains("короткая ссылка")) {
