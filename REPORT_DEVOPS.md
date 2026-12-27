@@ -16,28 +16,31 @@
 Pipeline описан в `.github/workflows/ci.yml` и запускается на события `push` и `pull_request`.
 
 ### Схема jobs
+
+```
 push / pull_request
-│
-▼
-┌──────────┐
-│ security │ Gitleaks, Hadolint, ansible-lint, Trivy fs (SCA), CodeQL (SAST)
-└────┬─────┘
-▼
-┌──────────┐
-│ build │ spotless:check, mvn clean verify (unit + E2E), artifacts
-└────┬─────┘
-▼
-┌────────────────┐ (только main + push)
-│ publish-docker │ multistage build, push GHCR, Trivy image
-└────┬───────────┘
-▼
-┌────────────┐ (только main + push)
-│ e2e-docker │ pull образа, Docker E2E
-└────┬───────┘
-▼
-┌──────────┐ (только main + push, self-hosted)
-│ deploy │ Ansible playbook → Vagrant VM
-└──────────┘
+        │
+        ▼
+   ┌──────────┐
+   │ security │  Gitleaks, Hadolint, ansible-lint, Trivy fs (SCA), CodeQL (SAST)
+   └────┬─────┘
+        ▼
+   ┌──────────┐
+   │  build   │  spotless:check, mvn clean verify (unit + E2E), artifacts
+   └────┬─────┘
+        ▼
+   ┌────────────────┐  (только main + push)
+   │ publish-docker │  multistage build, push GHCR, Trivy image
+   └────┬───────────┘
+        ▼
+   ┌────────────┐  (только main + push)
+   │ e2e-docker │  pull образа, Docker E2E
+   └────┬───────┘
+        ▼
+   ┌──────────┐  (только main + push, self-hosted)
+   │  deploy  │  Ansible playbook → Vagrant VM
+   └──────────┘
+```
 
 ### Триггеры и условия
 
@@ -46,8 +49,7 @@ push / pull_request
 | `pull_request` | `security` → `build` |
 | `push` в любую ветку | `security` → `build` |
 | `push` в `main` | полный цикл: `security` → `build` → `publish-docker` → `e2e-docker` → `deploy` |
-
-`publish-docker`, `e2e-docker`, `deploy` имеют условие:
+   `publish-docker`, `e2e-docker`, `deploy` имеют условие:
 
 ```yaml
 if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -124,8 +126,6 @@ if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 | IaC (Dockerfile) | Hadolint | `security` | ✅ |
 | IaC (Ansible) | ansible-lint | `security` | ✅ |
 
-Результаты CodeQL доступны в GitHub → Security → Code scanning alerts. Остальные — в логах соответствующих jobs.
-
 
 ## 5. Тесты
 
@@ -180,8 +180,6 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 ## 8. Подтверждение запуска на сервере
 
-После успешного `deploy`:
-
 ```bash
 cd ~/vagrant/link-limiter
 vagrant ssh -c "docker ps"
@@ -190,24 +188,18 @@ vagrant ssh -c "docker logs link-limiter"
 
 Контейнер `link-limiter` — `Up`, в логах — меню приложения.
 
-*(вставить скриншот вывода `docker ps` и `docker logs link-limiter`)*
-
 ## 9. Идемпотентность Ansible
-
-Повторный запуск pipeline (пустой коммит) → job `deploy` → `PLAY RECAP`:
 
 ```
 link-limiter-host : ok=3 changed=0 unreachable=0 failed=0
 ```
-
-*(вставить скриншот лога job deploy с `changed=0`)*
 
 ## 10. Ссылки
 
 - **Репозиторий**: https://github.com/creator-ji/link-limiter
 - **Успешный запуск pipeline**: https://github.com/creator-ji/link-limiter/actions/runs/52136219190
 - **GHCR**: https://github.com/creator-ji/link-limiter/pkgs/container/link-limiter
-- **Security → Code scanning**: https://github.com/creator-ji/link-limiter/security/code-scanning
+- **Security**: https://github.com/creator-ji/link-limiter/actions/runs/52136219190/job/161214324985
 
 ## 11. Сложности
 
