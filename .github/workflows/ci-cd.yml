@@ -28,6 +28,9 @@ jobs:
         with:
           dockerfile: Dockerfile
 
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
       - name: Install ansible-lint
         run: pip install --break-system-packages ansible-lint
 
