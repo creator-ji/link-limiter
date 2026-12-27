@@ -28,6 +28,18 @@ jobs:
         with:
           dockerfile: Dockerfile
 
+      - name: Install Ansible and ansible-lint
+        run: |
+          pip install --break-system-packages ansible ansible-lint
+          for i in 1 2 3; do
+            ansible-galaxy collection install -r ansible/requirements.yml --force && break
+            echo "Galaxy unavailable, retrying in 15s..."
+            sleep 15
+          done
+
+      - name: Run ansible-lint
+        run: ansible-lint ansible/
+
       - name: Trivy fs (SCA)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -168,3 +180,21 @@ jobs:
         with:
           name: docker-e2e-reports
           path: target/failsafe-reports/
+
+  deploy:
+    needs: e2e-docker
+    runs-on: self-hosted
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5.0.0
+
+      - name: Install Ansible
+        run: |
+          pip install --break-system-packages ansible community.docker
+          ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Run Ansible playbook
+        run: |
+          ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
+            -e "ansible_ssh_private_key_file=/home/zh-bektemirova/vagrant/link-limiter/.vagrant/machines/default/virtualbox/private_key"
